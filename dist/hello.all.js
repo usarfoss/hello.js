@@ -1550,9 +1550,13 @@ hello.utils.extend(hello.utils, {
 				closeWindow();
 			}
 
-			// If this page is still open
+			// If this page is still open, and target differs from current location
 			if (p.page_uri && isValidUrl(p.page_uri)) {
-				location.assign(p.page_uri);
+				var currentHref = _this.url().href;
+				var targetHref = _this.url(p.page_uri).href;
+				if (targetHref !== currentHref) {
+					location.assign(p.page_uri);
+				}
 			}
 		}
 
