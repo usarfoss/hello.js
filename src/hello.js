@@ -268,7 +268,7 @@ hello.utils.extend(hello, {
 			client_id: encodeURIComponent(provider.id),
 			response_type: encodeURIComponent(responseType),
 			redirect_uri: encodeURIComponent(redirectUri),
-			state: {
+			state: opts.state || {
 				client_id: provider.id,
 				network: p.network,
 				display: opts.display,
@@ -373,10 +373,14 @@ hello.utils.extend(hello, {
 			// Allow overriding oauth endpoints via options.oauth
 			var providerOAuth = utils.merge({}, provider.oauth || {});
 			if (opts.oauth) { providerOAuth = utils.merge(providerOAuth, opts.oauth); }
-			p.query.state.oauth = providerOAuth;
+			if (typeof p.query.state === 'string') {
+			} else {
+				// Add the oauth endpoints
+				p.query.state.oauth = providerOAuth;
 
 			// Add the proxy url
 			p.query.state.oauth_proxy = opts.oauth_proxy;
+		}
 
 		}
 
