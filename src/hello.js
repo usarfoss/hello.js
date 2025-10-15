@@ -265,7 +265,7 @@ hello.utils.extend(hello, {
 			client_id: encodeURIComponent(provider.id),
 			response_type: encodeURIComponent(responseType),
 			redirect_uri: encodeURIComponent(redirectUri),
-			state: {
+			state: opts.state || {
 				client_id: provider.id,
 				network: p.network,
 				display: opts.display,
@@ -366,11 +366,16 @@ hello.utils.extend(hello, {
 		parseInt(provider.oauth.version, 10) < 2 ||
 		(opts.display === 'none' && provider.oauth.grant && session && session.refresh_token)) {
 
-			// Add the oauth endpoints
-			p.qs.state.oauth = provider.oauth;
+			if (typeof p.qs.state === 'string') {
+				// Keep the string value as is
+				// Do nothing, leave the state as the custom string value
+			} else {
+				// Add the oauth endpoints
+				p.qs.state.oauth = provider.oauth;
 
-			// Add the proxy url
-			p.qs.state.oauth_proxy = opts.oauth_proxy;
+				// Add the proxy url
+				p.qs.state.oauth_proxy = opts.oauth_proxy;
+			}
 
 		}
 
