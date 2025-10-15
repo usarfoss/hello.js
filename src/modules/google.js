@@ -16,7 +16,7 @@
 			},
 
 			// Authorization scopes
-			scope: {
+			scope_map: {
 				basic: 'openid profile',
 				email: 'email',
 				birthday: '',
