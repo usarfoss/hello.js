@@ -195,7 +195,8 @@ hello.utils.extend(hello, {
 		var opts = p.options = utils.merge(_this.settings, p.options || {});
 
 		// Merge/override options with app defaults
-		opts.popup = utils.merge(_this.settings.popup, p.options.popup || {});
+		// Provider may define default popup sizes via provider.popup
+		opts.popup = utils.merge(_this.settings.popup, ( _this.services[p.network] && _this.services[p.network].popup ) || {}, p.options.popup || {});
 
 		// Network
 		p.network = p.network || _this.settings.default_service;
@@ -369,7 +370,10 @@ hello.utils.extend(hello, {
 		(opts.display === 'none' && provider.oauth.grant && session && session.refresh_token)) {
 
 			// Add the oauth endpoints
-			p.query.state.oauth = provider.oauth;
+			// Allow overriding oauth endpoints via options.oauth
+			var providerOAuth = utils.merge({}, provider.oauth || {});
+			if (opts.oauth) { providerOAuth = utils.merge(providerOAuth, opts.oauth); }
+			p.query.state.oauth = providerOAuth;
 
 			// Add the proxy url
 			p.query.state.oauth_proxy = opts.oauth_proxy;
