@@ -11,6 +11,18 @@
 <title>hello( instagram )</title>
 <h1>hello( instagram )</h1>
 
+<div class="notice" style="background: #fff3cd; padding: 15px; margin: 15px 0; border-left: 4px solid #ffc107;">
+	<strong>⚠️ Instagram Basic Display API Notice:</strong>
+	<p>Instagram has deprecated their old API. This demo now uses the Instagram Basic Display API which:</p>
+	<ul>
+		<li>Only provides read-only access to user profile and media</li>
+		<li>Does not support likes, comments, or posting</li>
+		<li>Does not provide access to friends/followers</li>
+		<li>Requires an app to be registered with Facebook</li>
+	</ul>
+	<p>Learn more: <a href="https://developers.facebook.com/docs/instagram-basic-display-api" target="_blank">Instagram Basic Display API Documentation</a></p>
+</div>
+
 <button id='profile' onclick="getPhotos()">Get instagram photos</button>
 <div id="result"></div>
 <button id="more" style="display:none;">Load more</button>
@@ -40,7 +52,8 @@ function profileHandler( r ){
 
 	var profile = document.getElementById( 'profile' );
 
-	profile.innerHTML = "<img src='"+ r.thumbnail + "' width=24/>Connected to instagram as " + r.name;
+	// Basic Display API doesn't provide profile picture in /me endpoint
+	profile.innerHTML = "Connected to Instagram as " + r.name + " (ID: " + r.id + ")";
 
 }
 
@@ -50,8 +63,10 @@ function photosHandler( r ){
 	for(var i=0;i<r.data.length;i++){
 		var pic = r.data[i];
 		var img = document.createElement('img');
-		img.title = pic.name;
+		img.title = pic.name || pic.id;
 		img.src = pic.thumbnail;
+		img.style.margin = '5px';
+		img.style.maxWidth = '200px';
 		document.getElementById( 'result' ).appendChild( img );
 	}
 
@@ -73,88 +88,23 @@ function photosHandler( r ){
 hello.init({
 	instagram : INSTAGRAM_CLIENT_ID
 },{
-	scope : 'photos',
+	scope : 'user_profile,user_media',
 	redirect_uri:'../redirect.html'
 });
-</script>
-
-
-<h2>Like</h2>
-
-<button onclick="getPopular()">Get popular photos</button>
-
-<p>Once photos are loaded, click the photo to 'like'</p>
-
-<div id="popular"></div>
-
-<style>
-.liked{
-	border:5px solid lime;
-}
-</style>
-<script class="pre">
-function getPopular(){
-
-	var instagram = hello('instagram');
-
-	instagram.login({scope:'publish'}).then(function(){
-
-		// Custom instagram endpoint
-		return instagram.api('media/popular');
-	})
-	.then(popularMediaHandler, errorHandler)
-}
-
-
-function popularMediaHandler( r ){
-
-	var popularContainer = document.getElementById( 'popular' );
-
-	r.data.forEach(function(pic){
-
-		var img = document.createElement('img');
-		img.title = pic.caption.text;
-		img.src = pic.images.thumbnail.url;
-		img.className = ( pic.user_has_liked ? 'liked' : '' );
-
-		img.onclick = likePic.bind( pic, img );
-
-		popularContainer.appendChild( img );
-
-	});
-
-}
-
-
-function likePic(img){
-
-	var pic = this;
-
-	var method = !pic.user_has_liked ? 'post' : 'delete';
-
-	hello( 'instagram' ).api( 'me/like', method, {
-		id: pic.id
-	})
-	.then(function(r) {
-		if (r.meta.code === 200) {
-			pic.user_has_liked = method === 'post';
-			img.className = ( pic.user_has_liked ? 'liked' : '' );
-		}
-	}, console.error.bind(console));
-};
-
-
 </script>
 
 
 <script>
 
 function errorHandler(e){
-	log("Failed making API request " + e.error.message );
+	log("Failed making API request: " + (e.error ? e.error.message : e) );
 }
 
 function log(str){
 	console.log(str);
-	document.getElementById('result').appendChild(document.createTextNode(str));
+	var p = document.createElement('p');
+	p.style.color = 'red';
+	p.textContent = str;
+	document.getElementById('result').appendChild(p);
 }
 </script>

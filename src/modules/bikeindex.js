@@ -13,7 +13,7 @@
 				grant: 'https://api.bikeindex.org/oauth/access_token'
 			},
 
-			scope: {
+			scope_map: {
 				basic: 'read_user,read_bikes',
 				email: 'read_user'
 

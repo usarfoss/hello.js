@@ -103,7 +103,9 @@ hello.utils.extend(hello, {
 		// When 'display=page' this property defines where the users page should end up after redirect_uri
 		// Ths could be problematic if the redirect_uri is indeed the final place,
 		// Typically this circumvents the problem of the redirect_url being a dumb relay page.
-		page_uri: window.location.href
+		page_uri: window.location.href,
+		// Optional whitelist for redirect targets. Can be string, RegExp, or array of either
+		redirect_whitelist: null
 	},
 
 	// Service configuration objects
@@ -193,7 +195,8 @@ hello.utils.extend(hello, {
 		var opts = p.options = utils.merge(_this.settings, p.options || {});
 
 		// Merge/override options with app defaults
-		opts.popup = utils.merge(_this.settings.popup, p.options.popup || {});
+		// Provider may define default popup sizes via provider.popup
+		opts.popup = utils.merge(_this.settings.popup, ( _this.services[p.network] && _this.services[p.network].popup ) || {}, p.options.popup || {});
 
 		// Network
 		p.network = p.network || _this.settings.default_service;
@@ -261,11 +264,11 @@ hello.utils.extend(hello, {
 		}
 
 		// Query string parameters, we may pass our own arguments to form the querystring
-		p.qs = utils.merge(qs, {
+		p.query = utils.merge(qs, {
 			client_id: encodeURIComponent(provider.id),
 			response_type: encodeURIComponent(responseType),
 			redirect_uri: encodeURIComponent(redirectUri),
-			state: {
+			state: opts.state || {
 				client_id: provider.id,
 				network: p.network,
 				display: opts.display,
@@ -287,7 +290,7 @@ hello.utils.extend(hello, {
 		var scope = _this.settings.scope ? [_this.settings.scope.toString()] : [];
 
 		// Extend the providers scope list with the default
-		var scopeMap = utils.merge(_this.settings.scope_map, provider.scope || {});
+		var scopeMap = utils.merge(_this.settings.scope_map, provider.scope_map || {});
 
 		// Add user defined scopes...
 		if (opts.scope) {
@@ -308,7 +311,7 @@ hello.utils.extend(hello, {
 		scope = utils.unique(scope).filter(filterEmpty);
 
 		// Save the the scopes to the state with the names that they were requested with.
-		p.qs.state.scope = scope.join(',');
+		p.query.state.scope = scope.join(',');
 
 		// Map scopes to the providers naming convention
 		scope = scope.map(function(item) {
@@ -324,14 +327,14 @@ hello.utils.extend(hello, {
 		scope = utils.unique(scope).filter(filterEmpty);
 
 		// Join with the expected scope delimiter into a string
-		p.qs.scope = scope.join(provider.scope_delim || ',');
+		p.query.scope = scope.join(provider.scope_delim || ',');
 
 		// Is the user already signed in with the appropriate scopes, valid access_token?
 		if (opts.force === false) {
 
 			if (session && 'access_token' in session && session.access_token && 'expires' in session && session.expires > ((new Date()).getTime() / 1e3)) {
 				// What is different about the scopes in the session vs the scopes in the new login?
-				var diff = utils.diff((session.scope || '').split(SCOPE_SPLIT), (p.qs.state.scope || '').split(SCOPE_SPLIT));
+				var diff = utils.diff((session.scope || '').split(SCOPE_SPLIT), (p.query.state.scope || '').split(SCOPE_SPLIT));
 				if (diff.length === 0) {
 
 					// OK trigger the callback
@@ -350,7 +353,7 @@ hello.utils.extend(hello, {
 		// Page URL
 		if (opts.display === 'page' && opts.page_uri) {
 			// Add a page location, place to endup after session has authenticated
-			p.qs.state.page_uri = utils.url(opts.page_uri).href;
+			p.query.state.page_uri = utils.url(opts.page_uri).href;
 		}
 
 		// Bespoke
@@ -367,39 +370,46 @@ hello.utils.extend(hello, {
 		(opts.display === 'none' && provider.oauth.grant && session && session.refresh_token)) {
 
 			// Add the oauth endpoints
-			p.qs.state.oauth = provider.oauth;
+			// Allow overriding oauth endpoints via options.oauth
+			var providerOAuth = utils.merge({}, provider.oauth || {});
+			if (opts.oauth) { providerOAuth = utils.merge(providerOAuth, opts.oauth); }
+			if (typeof p.query.state === 'string') {
+			} else {
+				// Add the oauth endpoints
+				p.query.state.oauth = providerOAuth;
 
 			// Add the proxy url
-			p.qs.state.oauth_proxy = opts.oauth_proxy;
+			p.query.state.oauth_proxy = opts.oauth_proxy;
+		}
 
 		}
 
 		// Convert state to a string
 		if (provider.oauth.base64_state) {
-			p.qs.state = window.btoa(JSON.stringify(p.qs.state));
+			p.query.state = window.btoa(JSON.stringify(p.query.state));
 		}
 		else {
-			p.qs.state = encodeURIComponent(JSON.stringify(p.qs.state));
+			p.query.state = encodeURIComponent(JSON.stringify(p.query.state));
 		}
 
 		// URL
 		if (parseInt(provider.oauth.version, 10) === 1) {
 
 			// Turn the request to the OAuth Proxy for 3-legged auth
-			url = utils.qs(opts.oauth_proxy, p.qs, encodeFunction);
+			url = utils.qs(opts.oauth_proxy, p.query, encodeFunction);
 		}
 
 		// Refresh token
 		else if (opts.display === 'none' && provider.oauth.grant && session && session.refresh_token) {
 
 			// Add the refresh_token to the request
-			p.qs.refresh_token = session.refresh_token;
+			p.query.refresh_token = session.refresh_token;
 
 			// Define the request path
-			url = utils.qs(opts.oauth_proxy, p.qs, encodeFunction);
+			url = utils.qs(opts.oauth_proxy, p.query, encodeFunction);
 		}
 		else {
-			url = utils.qs(provider.oauth.auth, p.qs, encodeFunction);
+			url = utils.qs(provider.oauth.auth, p.query, encodeFunction);
 		}
 
 		// Broadcast this event as an auth:init
@@ -1356,8 +1366,18 @@ hello.utils.extend(hello.utils, {
 				}
 			}
 
-			// Access_token?
-			if (('access_token' in p && p.access_token) && p.network) {
+			// OAuth2 Access_token?
+			// OAuth1 oauth_token?
+			if ((('access_token' in p && p.access_token) || ('oauth_token' in p && p.oauth_token)) && p.network) {
+
+				// Normalize OAuth1 tokens to OAuth2 format
+				if (p.oauth_token) {
+					p.access_token = p.oauth_token;
+					// Store oauth_token_secret for signing requests
+					if (p.oauth_token_secret) {
+						p.access_token += ':' + p.oauth_token_secret;
+					}
+				}
 
 				if (!p.expires_in || parseInt(p.expires_in, 10) === 0) {
 					// If p.expires_in is unset, set to 0
@@ -1366,6 +1386,11 @@ hello.utils.extend(hello.utils, {
 
 				p.expires_in = parseInt(p.expires_in, 10);
 				p.expires = ((new Date()).getTime() / 1e3) + (p.expires_in || (60 * 60 * 24 * 365));
+
+				// Store OAuth version for later use
+				if (p.oauth) {
+					p.oauth_version = p.oauth.version;
+				}
 
 				// Lets use the "state" to assign it to one of our networks
 				authCallback(p, window, parent);
@@ -1398,8 +1423,15 @@ hello.utils.extend(hello.utils, {
 			}
 
 			// If this page is still open
+			// Only redirect if the current location is different from page_uri (excluding hash)
 			if (p.page_uri && isValidUrl(p.page_uri)) {
-				location.assign(p.page_uri);
+				var currentUrl = location.href.split('#')[0];
+				var targetUrl = p.page_uri.split('#')[0];
+
+				// Only assign if we're not already at the target location
+				if (currentUrl !== targetUrl) {
+					location.assign(p.page_uri);
+				}
 			}
 		}
 
@@ -1408,6 +1440,10 @@ hello.utils.extend(hello.utils, {
 		// Loading the redirect.html before triggering the OAuth Flow seems to fix it.
 		else if ('oauth_redirect' in p) {
 			var url = decodeURIComponent(p.oauth_redirect);
+			try {
+				url = decodeURIComponent(url);
+			}
+			catch (e) {}
 
 			if (isValidUrl(url)) {
 				location.assign(url);
@@ -1418,14 +1454,36 @@ hello.utils.extend(hello.utils, {
 
 		function isValidUrl(url) {
 			var regexp = /^https?:/;
-			return regexp.test(url)
+			if (!regexp.test(url)) {
+				return false;
+			}
 
-				// If `HELLOJS_REDIRECT_URL` is defined in the window context, validate that the URL matches it.
-				&& (
-					!Object.prototype.hasOwnProperty.call(window, 'HELLOJS_REDIRECT_URL')
-					||
-					url.match(window.HELLOJS_REDIRECT_URL)
-				);
+			// Optional global regex whitelist
+			if (Object.prototype.hasOwnProperty.call(window, 'HELLOJS_REDIRECT_URL') && !url.match(window.HELLOJS_REDIRECT_URL)) {
+				return false;
+			}
+
+			// Optional settings-based whitelist
+			var wl = (typeof hello !== 'undefined' && hello.settings) ? hello.settings.redirect_whitelist : null;
+			if (wl) {
+				var matchOne = function(w) {
+					if (typeof w === 'string') {
+						return url.indexOf(w) === 0;
+					}
+					if (w instanceof RegExp) {
+						return w.test(url);
+					}
+					return false;
+				};
+
+				if (Array.isArray(wl)) {
+					return wl.some(matchOne);
+				}
+
+				return matchOne(wl);
+			}
+
+			return true;
 		}
 
 		// Trigger a callback to authenticate
