@@ -263,7 +263,7 @@ hello.utils.extend(hello, {
 		}
 
 		// Query string parameters, we may pass our own arguments to form the querystring
-		p.qs = utils.merge(qs, {
+		p.query = utils.merge(qs, {
 			client_id: encodeURIComponent(provider.id),
 			response_type: encodeURIComponent(responseType),
 			redirect_uri: encodeURIComponent(redirectUri),
@@ -289,7 +289,7 @@ hello.utils.extend(hello, {
 		var scope = _this.settings.scope ? [_this.settings.scope.toString()] : [];
 
 		// Extend the providers scope list with the default
-		var scopeMap = utils.merge(_this.settings.scope_map, provider.scope || {});
+		var scopeMap = utils.merge(_this.settings.scope_map, provider.scope_map || {});
 
 		// Add user defined scopes...
 		if (opts.scope) {
@@ -310,7 +310,7 @@ hello.utils.extend(hello, {
 		scope = utils.unique(scope).filter(filterEmpty);
 
 		// Save the the scopes to the state with the names that they were requested with.
-		p.qs.state.scope = scope.join(',');
+		p.query.state.scope = scope.join(',');
 
 		// Map scopes to the providers naming convention
 		scope = scope.map(function(item) {
@@ -326,14 +326,14 @@ hello.utils.extend(hello, {
 		scope = utils.unique(scope).filter(filterEmpty);
 
 		// Join with the expected scope delimiter into a string
-		p.qs.scope = scope.join(provider.scope_delim || ',');
+		p.query.scope = scope.join(provider.scope_delim || ',');
 
 		// Is the user already signed in with the appropriate scopes, valid access_token?
 		if (opts.force === false) {
 
 			if (session && 'access_token' in session && session.access_token && 'expires' in session && session.expires > ((new Date()).getTime() / 1e3)) {
 				// What is different about the scopes in the session vs the scopes in the new login?
-				var diff = utils.diff((session.scope || '').split(SCOPE_SPLIT), (p.qs.state.scope || '').split(SCOPE_SPLIT));
+				var diff = utils.diff((session.scope || '').split(SCOPE_SPLIT), (p.query.state.scope || '').split(SCOPE_SPLIT));
 				if (diff.length === 0) {
 
 					// OK trigger the callback
@@ -352,7 +352,7 @@ hello.utils.extend(hello, {
 		// Page URL
 		if (opts.display === 'page' && opts.page_uri) {
 			// Add a page location, place to endup after session has authenticated
-			p.qs.state.page_uri = utils.url(opts.page_uri).href;
+			p.query.state.page_uri = utils.url(opts.page_uri).href;
 		}
 
 		// Bespoke
@@ -369,39 +369,39 @@ hello.utils.extend(hello, {
 		(opts.display === 'none' && provider.oauth.grant && session && session.refresh_token)) {
 
 			// Add the oauth endpoints
-			p.qs.state.oauth = provider.oauth;
+			p.query.state.oauth = provider.oauth;
 
 			// Add the proxy url
-			p.qs.state.oauth_proxy = opts.oauth_proxy;
+			p.query.state.oauth_proxy = opts.oauth_proxy;
 
 		}
 
 		// Convert state to a string
 		if (provider.oauth.base64_state) {
-			p.qs.state = window.btoa(JSON.stringify(p.qs.state));
+			p.query.state = window.btoa(JSON.stringify(p.query.state));
 		}
 		else {
-			p.qs.state = encodeURIComponent(JSON.stringify(p.qs.state));
+			p.query.state = encodeURIComponent(JSON.stringify(p.query.state));
 		}
 
 		// URL
 		if (parseInt(provider.oauth.version, 10) === 1) {
 
 			// Turn the request to the OAuth Proxy for 3-legged auth
-			url = utils.qs(opts.oauth_proxy, p.qs, encodeFunction);
+			url = utils.qs(opts.oauth_proxy, p.query, encodeFunction);
 		}
 
 		// Refresh token
 		else if (opts.display === 'none' && provider.oauth.grant && session && session.refresh_token) {
 
 			// Add the refresh_token to the request
-			p.qs.refresh_token = session.refresh_token;
+			p.query.refresh_token = session.refresh_token;
 
 			// Define the request path
-			url = utils.qs(opts.oauth_proxy, p.qs, encodeFunction);
+			url = utils.qs(opts.oauth_proxy, p.query, encodeFunction);
 		}
 		else {
-			url = utils.qs(provider.oauth.auth, p.qs, encodeFunction);
+			url = utils.qs(provider.oauth.auth, p.query, encodeFunction);
 		}
 
 		// Broadcast this event as an auth:init
