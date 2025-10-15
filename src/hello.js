@@ -1307,17 +1307,25 @@ hello.utils.extend(hello.utils, {
 		if (p && p.state && (p.code || p.oauth_token)) {
 
 			try {
+				// Additional security: validate state parameter before parsing
+				if (typeof p.state !== 'string' || p.state.length > 10000) {
+					console.error('Invalid state parameter');
+					return;
+				}
+				
 				var state = JSON.parse(p.state);
 
 				// Add this path as the redirect_uri
 				p.redirect_uri = state.redirect_uri || location.href.replace(/[\?\#].*$/, '');
 
-				// Redirect to the host
-				var path = _this.qs(state.oauth_proxy, p);
+				// Validate oauth_proxy URL to prevent XSS attacks
+				if (state.oauth_proxy && isValidUrl(state.oauth_proxy)) {
+					// Redirect to the host
+					var path = _this.qs(state.oauth_proxy, p);
 
-
-				if (isValidUrl(path)) {
-					location.assign(path);
+					if (isValidUrl(path)) {
+						location.assign(path);
+					}
 				}
 
 				return;
@@ -1341,12 +1349,43 @@ hello.utils.extend(hello.utils, {
 
 			// Remove any addition information
 			// E.g. p.state = 'facebook.page';
+			var pState;
+			
+			// Check if this is Amazon and handle its specific state encoding
+			// Amazon returns state in a double-encoded format that needs special handling
+			var isAmazon = p && p.state && typeof p.state === 'string' && p.state.indexOf('amazon') !== -1;
+			if (isAmazon) {
+				try {
+					// Amazon requires special decoding: decodeURIComponent(escape()) and HTML entity replacement
+					pState = decodeURIComponent(escape(p.state));
+					// Replace common HTML entities that Amazon might use
+					var htmlEntities = {
+						'&#34;': '"',
+						'&#39;': "'",
+						'&amp;': '&',
+						'&lt;': '<',
+						'&gt;': '>'
+					};
+					for (var entity in htmlEntities) {
+						if (htmlEntities.hasOwnProperty(entity)) {
+							pState = pState.replace(new RegExp(entity, 'g'), htmlEntities[entity]);
+						}
+					}
+				} catch (decodeError) {
+					// If Amazon-specific decoding fails, fall back to original state
+					console.warn('Amazon state decoding failed, using original state:', decodeError);
+					pState = p.state;
+				}
+			} else {
+				pState = p.state;
+			}
+			
 			try {
-				var a = JSON.parse(p.state);
+				var a = JSON.parse(pState);
 				_this.extend(p, a);
 			}
 			catch (e) {
-				var stateDecoded = decodeURIComponent(p.state);
+				var stateDecoded = decodeURIComponent(pState);
 				try {
 					var b = JSON.parse(stateDecoded);
 					_this.extend(p, b);
@@ -1366,6 +1405,23 @@ hello.utils.extend(hello.utils, {
 
 				p.expires_in = parseInt(p.expires_in, 10);
 				p.expires = ((new Date()).getTime() / 1e3) + (p.expires_in || (60 * 60 * 24 * 365));
+
+				// Lets use the "state" to assign it to one of our networks
+				authCallback(p, window, parent);
+			}
+
+			// OAuth1 token? (Twitter uses oauth_token instead of access_token)
+			else if (('oauth_token' in p && p.oauth_token) && p.network) {
+
+				// For OAuth1, map oauth_token to access_token for consistency
+				p.access_token = p.oauth_token;
+
+				// OAuth1 tokens typically don't expire, set a long expiry
+				p.expires_in = 60 * 60 * 24 * 365; // 1 year
+				p.expires = ((new Date()).getTime() / 1e3) + p.expires_in;
+
+				// Store OAuth version for later use
+				p.oauth = p.oauth || {version: '1.0a'};
 
 				// Lets use the "state" to assign it to one of our networks
 				authCallback(p, window, parent);
@@ -1409,6 +1465,7 @@ hello.utils.extend(hello.utils, {
 		else if ('oauth_redirect' in p) {
 			var url = decodeURIComponent(p.oauth_redirect);
 
+			// Validate URL to prevent XSS attacks
 			if (isValidUrl(url)) {
 				location.assign(url);
 			}
@@ -1417,6 +1474,18 @@ hello.utils.extend(hello.utils, {
 		}
 
 		function isValidUrl(url) {
+			// Prevent XSS attacks by only allowing HTTP/HTTPS protocols
+			// Explicitly reject javascript:, data:, vbscript:, and other dangerous schemes
+			if (!url || typeof url !== 'string') {
+				return false;
+			}
+			
+			// Check for dangerous protocols
+			var dangerousProtocols = /^(javascript|data|vbscript|file|about):/i;
+			if (dangerousProtocols.test(url)) {
+				return false;
+			}
+			
 			var regexp = /^https?:/;
 			return regexp.test(url)
 
@@ -2036,7 +2105,8 @@ hello.utils.extend(hello.utils, {
 			if (p.authResponse && p.authResponse.oauth && parseInt(p.authResponse.oauth.version, 10) === 1) {
 
 				// OAUTH SIGNING PROXY
-				sign = p.query.access_token;
+				// Use access_token from query or from authResponse
+				sign = p.query.access_token || p.authResponse.access_token;
 
 				// Remove the access_token
 				delete p.query.access_token;
