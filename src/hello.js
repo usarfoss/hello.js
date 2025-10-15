@@ -186,14 +186,15 @@ hello.utils.extend(hello, {
 		// Local vars
 		var url;
 
-		// Get all the custom options and store to be appended to the querystring
-		var qs = utils.diffKey(p.options, _this.settings);
+	// Get all the custom options and store to be appended to the querystring
+	var query = utils.diffKey(p.options, _this.settings);
 
-		// Merge/override options with app defaults
-		var opts = p.options = utils.merge(_this.settings, p.options || {});
+	// Merge/override options with app defaults
+	var opts = p.options = utils.merge(_this.settings, p.options || {});
 
-		// Merge/override options with app defaults
-		opts.popup = utils.merge(_this.settings.popup, p.options.popup || {});
+	// Merge popup defaults from settings, provider and invocation
+	// provider.popup will be merged in below after provider is resolved
+	opts.popup = utils.merge(_this.settings.popup, p.options.popup || {});
 
 		// Network
 		p.network = p.network || _this.settings.default_service;
@@ -286,8 +287,9 @@ hello.utils.extend(hello, {
 		// Include default scope settings (cloned).
 		var scope = _this.settings.scope ? [_this.settings.scope.toString()] : [];
 
-		// Extend the providers scope list with the default
-		var scopeMap = utils.merge(_this.settings.scope_map, provider.scope || {});
+	// Extend the providers scope list with the default
+	// Support legacy provider.scope while preferring provider.scope_map
+	var providerScopeMap = utils.merge({}, provider.scope_map || provider.scope || {});
 
 		// Add user defined scopes...
 		if (opts.scope) {
@@ -308,12 +310,25 @@ hello.utils.extend(hello, {
 		scope = utils.unique(scope).filter(filterEmpty);
 
 		// Save the the scopes to the state with the names that they were requested with.
-		p.qs.state.scope = scope.join(',');
+		p.query = utils.merge(query, {});
+		p.query.state = p.query.state || {};
+		p.query.state.scope = scope.join(',');
+
+		// Explicit blacklist of standardized scopes
+		// Standardized scopes defined in settings.scope_map are blacklisted unless
+		// the provider explicitly defines a mapping for them in provider.scope_map.
+		var defaultScopeMap = _this.settings.scope_map || {};
+		scope = scope.filter(function(item) {
+			if (defaultScopeMap && defaultScopeMap.hasOwnProperty(item)) {
+				// Only include if provider explicitly defines it
+				return providerScopeMap && providerScopeMap.hasOwnProperty(item);
+			}
+			return true;
+		});
 
 		// Map scopes to the providers naming convention
 		scope = scope.map(function(item) {
-			// Does this have a mapping?
-			return (item in scopeMap) ? scopeMap[item] : item;
+			return (item in providerScopeMap) ? providerScopeMap[item] : item;
 		});
 
 		// Stringify and Arrayify so that double mapped scopes are given the chance to be formatted
@@ -323,8 +338,8 @@ hello.utils.extend(hello, {
 		// Format remove duplicates and empty values
 		scope = utils.unique(scope).filter(filterEmpty);
 
-		// Join with the expected scope delimiter into a string
-		p.qs.scope = scope.join(provider.scope_delim || ',');
+	// Join with the expected scope delimiter into a string
+	p.query.scope = scope.join(provider.scope_delim || ',');
 
 		// Is the user already signed in with the appropriate scopes, valid access_token?
 		if (opts.force === false) {
@@ -354,52 +369,61 @@ hello.utils.extend(hello, {
 		}
 
 		// Bespoke
-		// Override login querystrings from auth_options
+		// Allow provider to define default popup params (provider.popup)
+		if (provider.popup) {
+			opts.popup = utils.merge(opts.popup, provider.popup || {});
+		}
+
+		// Override login querystrings from auth_options (legacy behaviour)
+		// The provider.login function now receives p with p.query instead of p.qs
 		if ('login' in provider && typeof (provider.login) === 'function') {
 			// Format the paramaters according to the providers formatting function
 			provider.login(p);
 		}
 
 		// Add OAuth to state
+		// Allow caller to override provider oauth endpoints via opts.oauth
+		var oauth = utils.merge({}, provider.oauth || {}, opts.oauth || {});
+
 		// Where the service is going to take advantage of the oauth_proxy
 		if (!/\btoken\b/.test(responseType) ||
-		parseInt(provider.oauth.version, 10) < 2 ||
-		(opts.display === 'none' && provider.oauth.grant && session && session.refresh_token)) {
+			parseInt(oauth.version, 10) < 2 ||
+			(opts.display === 'none' && oauth.grant && session && session.refresh_token)) {
 
-			// Add the oauth endpoints
-			p.qs.state.oauth = provider.oauth;
+			// Add the oauth endpoints (possibly overridden)
+			p.query.state.oauth = oauth;
 
 			// Add the proxy url
-			p.qs.state.oauth_proxy = opts.oauth_proxy;
+			p.query.state.oauth_proxy = opts.oauth_proxy;
 
 		}
 
 		// Convert state to a string
-		if (provider.oauth.base64_state) {
-			p.qs.state = window.btoa(JSON.stringify(p.qs.state));
+		if (oauth.base64_state) {
+			p.query.state = window.btoa(JSON.stringify(p.query.state));
 		}
 		else {
-			p.qs.state = encodeURIComponent(JSON.stringify(p.qs.state));
+			p.query.state = encodeURIComponent(JSON.stringify(p.query.state));
 		}
 
 		// URL
-		if (parseInt(provider.oauth.version, 10) === 1) {
+		if (parseInt(oauth.version, 10) === 1) {
 
 			// Turn the request to the OAuth Proxy for 3-legged auth
-			url = utils.qs(opts.oauth_proxy, p.qs, encodeFunction);
+			url = utils.qs(opts.oauth_proxy, p.query, encodeFunction);
 		}
 
 		// Refresh token
-		else if (opts.display === 'none' && provider.oauth.grant && session && session.refresh_token) {
+		else if (opts.display === 'none' && oauth.grant && session && session.refresh_token) {
 
 			// Add the refresh_token to the request
-			p.qs.refresh_token = session.refresh_token;
+			p.query.refresh_token = session.refresh_token;
 
 			// Define the request path
-			url = utils.qs(opts.oauth_proxy, p.qs, encodeFunction);
+			url = utils.qs(opts.oauth_proxy, p.query, encodeFunction);
 		}
 		else {
-			url = utils.qs(provider.oauth.auth, p.qs, encodeFunction);
+			url = utils.qs(oauth.auth, p.query, encodeFunction);
 		}
 
 		// Broadcast this event as an auth:init
@@ -1307,17 +1331,25 @@ hello.utils.extend(hello.utils, {
 		if (p && p.state && (p.code || p.oauth_token)) {
 
 			try {
+				// Additional security: validate state parameter before parsing
+				if (typeof p.state !== 'string' || p.state.length > 10000) {
+					console.error('Invalid state parameter');
+					return;
+				}
+				
 				var state = JSON.parse(p.state);
 
 				// Add this path as the redirect_uri
 				p.redirect_uri = state.redirect_uri || location.href.replace(/[\?\#].*$/, '');
 
-				// Redirect to the host
-				var path = _this.qs(state.oauth_proxy, p);
+				// Validate oauth_proxy URL to prevent XSS attacks
+				if (state.oauth_proxy && isValidUrl(state.oauth_proxy)) {
+					// Redirect to the host
+					var path = _this.qs(state.oauth_proxy, p);
 
-
-				if (isValidUrl(path)) {
-					location.assign(path);
+					if (isValidUrl(path)) {
+						location.assign(path);
+					}
 				}
 
 				return;
@@ -1341,12 +1373,43 @@ hello.utils.extend(hello.utils, {
 
 			// Remove any addition information
 			// E.g. p.state = 'facebook.page';
+			var pState;
+			
+			// Check if this is Amazon and handle its specific state encoding
+			// Amazon returns state in a double-encoded format that needs special handling
+			var isAmazon = p && p.state && typeof p.state === 'string' && p.state.indexOf('amazon') !== -1;
+			if (isAmazon) {
+				try {
+					// Amazon requires special decoding: decodeURIComponent(escape()) and HTML entity replacement
+					pState = decodeURIComponent(escape(p.state));
+					// Replace common HTML entities that Amazon might use
+					var htmlEntities = {
+						'&#34;': '"',
+						'&#39;': "'",
+						'&amp;': '&',
+						'&lt;': '<',
+						'&gt;': '>'
+					};
+					for (var entity in htmlEntities) {
+						if (htmlEntities.hasOwnProperty(entity)) {
+							pState = pState.replace(new RegExp(entity, 'g'), htmlEntities[entity]);
+						}
+					}
+				} catch (decodeError) {
+					// If Amazon-specific decoding fails, fall back to original state
+					console.warn('Amazon state decoding failed, using original state:', decodeError);
+					pState = p.state;
+				}
+			} else {
+				pState = p.state;
+			}
+			
 			try {
-				var a = JSON.parse(p.state);
+				var a = JSON.parse(pState);
 				_this.extend(p, a);
 			}
 			catch (e) {
-				var stateDecoded = decodeURIComponent(p.state);
+				var stateDecoded = decodeURIComponent(pState);
 				try {
 					var b = JSON.parse(stateDecoded);
 					_this.extend(p, b);
@@ -1366,6 +1429,23 @@ hello.utils.extend(hello.utils, {
 
 				p.expires_in = parseInt(p.expires_in, 10);
 				p.expires = ((new Date()).getTime() / 1e3) + (p.expires_in || (60 * 60 * 24 * 365));
+
+				// Lets use the "state" to assign it to one of our networks
+				authCallback(p, window, parent);
+			}
+
+			// OAuth1 token? (Twitter uses oauth_token instead of access_token)
+			else if (('oauth_token' in p && p.oauth_token) && p.network) {
+
+				// For OAuth1, map oauth_token to access_token for consistency
+				p.access_token = p.oauth_token;
+
+				// OAuth1 tokens typically don't expire, set a long expiry
+				p.expires_in = 60 * 60 * 24 * 365; // 1 year
+				p.expires = ((new Date()).getTime() / 1e3) + p.expires_in;
+
+				// Store OAuth version for later use
+				p.oauth = p.oauth || {version: '1.0a'};
 
 				// Lets use the "state" to assign it to one of our networks
 				authCallback(p, window, parent);
@@ -1399,7 +1479,29 @@ hello.utils.extend(hello.utils, {
 
 			// If this page is still open
 			if (p.page_uri && isValidUrl(p.page_uri)) {
-				location.assign(p.page_uri);
+				// Prevent double reloads in SPA setups (e.g. Azure B2C)
+				// If the target page URI is the same origin and path as the current
+				// location, avoid a full navigation which causes a reload. Instead,
+				// update the URL (search/hash) via history.replaceState so SPA routers
+				// can pick up the state without reloading the page.
+				try {
+					var targetUrl = new URL(p.page_uri, location.href);
+					var currentUrl = new URL(location.href);
+					if (targetUrl.origin === currentUrl.origin && targetUrl.pathname === currentUrl.pathname) {
+						// Only update search/hash if they differ
+						var newPath = targetUrl.pathname + targetUrl.search + targetUrl.hash;
+						var currPath = currentUrl.pathname + currentUrl.search + currentUrl.hash;
+						if (newPath !== currPath && window.history && window.history.replaceState) {
+							window.history.replaceState(null, document.title, newPath);
+						}
+						// Skip location.assign to avoid another load
+					} else {
+						location.assign(p.page_uri);
+					}
+				} catch (e) {
+					// If URL parsing fails for any reason, fall back to navigation
+					location.assign(p.page_uri);
+				}
 			}
 		}
 
@@ -1409,6 +1511,7 @@ hello.utils.extend(hello.utils, {
 		else if ('oauth_redirect' in p) {
 			var url = decodeURIComponent(p.oauth_redirect);
 
+			// Validate URL to prevent XSS attacks
 			if (isValidUrl(url)) {
 				location.assign(url);
 			}
@@ -1417,6 +1520,18 @@ hello.utils.extend(hello.utils, {
 		}
 
 		function isValidUrl(url) {
+			// Prevent XSS attacks by only allowing HTTP/HTTPS protocols
+			// Explicitly reject javascript:, data:, vbscript:, and other dangerous schemes
+			if (!url || typeof url !== 'string') {
+				return false;
+			}
+			
+			// Check for dangerous protocols
+			var dangerousProtocols = /^(javascript|data|vbscript|file|about):/i;
+			if (dangerousProtocols.test(url)) {
+				return false;
+			}
+			
 			var regexp = /^https?:/;
 			return regexp.test(url)
 
@@ -2036,7 +2151,8 @@ hello.utils.extend(hello.utils, {
 			if (p.authResponse && p.authResponse.oauth && parseInt(p.authResponse.oauth.version, 10) === 1) {
 
 				// OAUTH SIGNING PROXY
-				sign = p.query.access_token;
+				// Use access_token from query or from authResponse
+				sign = p.query.access_token || p.authResponse.access_token;
 
 				// Remove the access_token
 				delete p.query.access_token;
