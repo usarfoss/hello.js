@@ -1307,17 +1307,25 @@ hello.utils.extend(hello.utils, {
 		if (p && p.state && (p.code || p.oauth_token)) {
 
 			try {
+				// Additional security: validate state parameter before parsing
+				if (typeof p.state !== 'string' || p.state.length > 10000) {
+					console.error('Invalid state parameter');
+					return;
+				}
+				
 				var state = JSON.parse(p.state);
 
 				// Add this path as the redirect_uri
 				p.redirect_uri = state.redirect_uri || location.href.replace(/[\?\#].*$/, '');
 
-				// Redirect to the host
-				var path = _this.qs(state.oauth_proxy, p);
+				// Validate oauth_proxy URL to prevent XSS attacks
+				if (state.oauth_proxy && isValidUrl(state.oauth_proxy)) {
+					// Redirect to the host
+					var path = _this.qs(state.oauth_proxy, p);
 
-
-				if (isValidUrl(path)) {
-					location.assign(path);
+					if (isValidUrl(path)) {
+						location.assign(path);
+					}
 				}
 
 				return;
@@ -1409,6 +1417,7 @@ hello.utils.extend(hello.utils, {
 		else if ('oauth_redirect' in p) {
 			var url = decodeURIComponent(p.oauth_redirect);
 
+			// Validate URL to prevent XSS attacks
 			if (isValidUrl(url)) {
 				location.assign(url);
 			}
@@ -1417,6 +1426,18 @@ hello.utils.extend(hello.utils, {
 		}
 
 		function isValidUrl(url) {
+			// Prevent XSS attacks by only allowing HTTP/HTTPS protocols
+			// Explicitly reject javascript:, data:, vbscript:, and other dangerous schemes
+			if (!url || typeof url !== 'string') {
+				return false;
+			}
+			
+			// Check for dangerous protocols
+			var dangerousProtocols = /^(javascript|data|vbscript|file|about):/i;
+			if (dangerousProtocols.test(url)) {
+				return false;
+			}
+			
 			var regexp = /^https?:/;
 			return regexp.test(url)
 
