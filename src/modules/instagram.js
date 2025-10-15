@@ -17,7 +17,7 @@
 			// Refresh the access_token once expired
 			refresh: true,
 
-			scope: {
+			scope_map: {
 				// Basic Display API scopes
 				basic: 'user_profile',
 				photos: 'user_media',
