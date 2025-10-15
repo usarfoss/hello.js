@@ -130,7 +130,67 @@
 			},
 
 			// No form
-			form: false
+			form: false,
+			
+			// Logout implementation
+			logout: function(callback) {
+				// Create a hidden iframe to handle the logout
+				const iframe = document.createElement('iframe');
+				iframe.style.display = 'none';
+				iframe.name = 'instagram-logout-iframe';
+				
+				// Create a form that will be submitted to the iframe
+				const form = document.createElement('form');
+				form.method = 'POST';
+				form.action = 'https://www.instagram.com/accounts/logout/';
+				form.target = 'instagram-logout-iframe';
+				form.style.display = 'none';
+
+				// Add CSRF token from cookies
+				const csrfToken = document.cookie
+					.split('; ')
+					.find(row => row.startsWith('csrftoken='))
+					?.split('=')[1];
+
+				if (csrfToken) {
+					const csrfInput = document.createElement('input');
+					csrfInput.type = 'hidden';
+					csrfInput.name = 'csrfmiddlewaretoken';
+					csrfInput.value = csrfToken;
+					form.appendChild(csrfInput);
+				}
+
+				// Add form to document
+				document.body.appendChild(iframe);
+				document.body.appendChild(form);
+
+				// Handle completion
+				const cleanup = () => {
+					document.body.removeChild(iframe);
+					document.body.removeChild(form);
+					if (typeof callback === 'function') {
+						callback();
+					}
+				};
+
+				// Set up iframe load handler
+				iframe.onload = cleanup;
+				
+				// Also set a timeout as a fallback
+				setTimeout(cleanup, 3000);
+
+				// Submit the form
+				form.submit();
+
+				// Clear Instagram cookies
+				const domain = '.instagram.com';				
+				document.cookie = `sessionid=; domain=${domain}; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+				document.cookie = `csrftoken=; domain=${domain}; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+				document.cookie = `ds_user_id=; domain=${domain}; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+				document.cookie = `ig_did=; domain=${domain}; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+
+				return false;
+			}
 		}
 	});
 
