@@ -15,7 +15,7 @@
 			// Refresh the access_token once expired
 			refresh: true,
 
-			scope: {
+			scope_map: {
 				// LinkedIn API v2 scopes
 				// See: https://docs.microsoft.com/en-us/linkedin/shared/authentication/authentication
 				basic: 'r_liteprofile',
