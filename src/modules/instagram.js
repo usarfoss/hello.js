@@ -7,9 +7,10 @@
 			name: 'Instagram',
 
 			oauth: {
-				// See: http://instagram.com/developer/authentication/
+				// Instagram Basic Display API
+				// See: https://developers.facebook.com/docs/instagram-basic-display-api
 				version: 2,
-				auth: 'https://api.instagram.com/oauth/authorize/',
+				auth: 'https://www.instagram.com/oauth/authorize/',
 				grant: 'https://api.instagram.com/oauth/access_token'
 			},
 
@@ -17,10 +18,12 @@
 			refresh: true,
 
 			scope: {
-				basic: 'basic',
-				photos: '',
-				friends: 'relationships',
-				publish: 'likes comments',
+				// Basic Display API scopes
+				basic: 'user_profile',
+				photos: 'user_media',
+				// Deprecated/unsupported scopes
+				friends: '',
+				publish: '',
 				email: '',
 				share: '',
 				publish_files: '',
@@ -29,49 +32,51 @@
 				offline_access: ''
 			},
 
-			scope_delim: ' ',
+			scope_delim: ',',
 
-			base: 'https://api.instagram.com/v1/',
+			// Instagram Basic Display API base URL
+			base: 'https://graph.instagram.com/',
 
 			get: {
-				me: 'users/self',
-				'me/feed': 'users/self/feed?count=@{limit|100}',
-				'me/photos': 'users/self/media/recent?min_id=0&count=@{limit|100}',
-				'me/friends': 'users/self/follows?count=@{limit|100}',
-				'me/following': 'users/self/follows?count=@{limit|100}',
-				'me/followers': 'users/self/followed-by?count=@{limit|100}',
-				'friend/photos': 'users/@{id}/media/recent?min_id=0&count=@{limit|100}'
-			},
+				// Get user profile
+				me: 'me?fields=id,username,account_type,media_count',
 
-			post: {
-				'me/like': function(p, callback) {
-					var id = p.data.id;
-					p.data = {};
-					callback('media/' + id + '/likes');
+				// Get user's media
+				'me/photos': 'me/media?fields=id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username&limit=@{limit|25}',
+
+				// Note: Basic Display API doesn't support friends/followers endpoints
+				// These are kept for backwards compatibility but will not work
+				'me/friends': function() {
+					return false;
+				},
+				'me/following': function() {
+					return false;
+				},
+				'me/followers': function() {
+					return false;
 				}
 			},
 
-			del: {
-				'me/like': 'media/@{id}/likes'
-			},
+			// Basic Display API is read-only, no POST/DELETE operations
+			// Removed post and del objects
 
 			wrap: {
 				me: function(o) {
 
 					formatError(o);
 
-					if ('data' in o) {
-						o.id = o.data.id;
-						o.thumbnail = o.data.profile_picture;
-						o.name = o.data.full_name || o.data.username;
+					if (o && !o.error) {
+						// Basic Display API returns data directly, not wrapped in 'data'
+						o.id = o.id;
+						o.name = o.username;
+						// Basic Display API doesn't provide profile_picture in /me endpoint
+						// Would need separate call to get profile picture
+						o.thumbnail = null;
 					}
 
 					return o;
 				},
 
-				'me/friends': formatFriends,
-				'me/following': formatFriends,
-				'me/followers': formatFriends,
 				'me/photos': function(o) {
 
 					formatError(o);
@@ -79,21 +84,18 @@
 
 					if ('data' in o) {
 						o.data = o.data.filter(function(d) {
-							return d.type === 'image';
+							// Filter for images and videos (carousel albums contain both)
+							return d.media_type === 'IMAGE' || d.media_type === 'VIDEO' || d.media_type === 'CAROUSEL_ALBUM';
 						});
 
 						o.data.forEach(function(d) {
-							d.name = d.caption ? d.caption.text : null;
-							d.thumbnail = d.images.thumbnail.url;
-							d.picture = d.images.standard_resolution.url;
-							d.pictures = Object.keys(d.images)
-								.map(function(key) {
-									var image = d.images[key];
-									return formatImage(image);
-								})
-								.sort(function(a, b) {
-									return a.width - b.width;
-								});
+							// Map new API fields to old structure for compatibility
+							d.name = d.caption || null;
+							d.thumbnail = d.thumbnail_url || d.media_url;
+							d.picture = d.media_url;
+							d.source = d.media_url;
+							d.type = d.media_type.toLowerCase();
+							d.created_time = d.timestamp;
 						});
 					}
 
@@ -107,40 +109,13 @@
 				}
 			},
 
-			// Instagram does not return any CORS Headers
-			// So besides JSONP we're stuck with proxy
-			xhr: function(p, qs) {
-
-				var method = p.method;
-				var proxy = method !== 'get';
-
-				if (proxy) {
-
-					if ((method === 'post' || method === 'put') && p.query.access_token) {
-						p.data.access_token = p.query.access_token;
-						delete p.query.access_token;
-					}
-
-					// No access control headers
-					// Use the proxy instead
-					p.proxy = proxy;
-				}
-
-				return proxy;
-			},
+			// Instagram Basic Display API supports CORS
+			xhr: false,
 
 			// No form
 			form: false
 		}
 	});
-
-	function formatImage(image) {
-		return {
-			source: image.url,
-			width: image.width,
-			height: image.height
-		};
-	}
 
 	function formatError(o) {
 		if (typeof o === 'string') {
@@ -152,39 +127,35 @@
 			};
 		}
 
-		if (o && 'meta' in o && 'error_type' in o.meta) {
-			o.error = {
-				code: o.meta.error_type,
-				message: o.meta.error_message
-			};
+		// Basic Display API error format
+		if (o && o.error) {
+			if (typeof o.error === 'object') {
+				// Error is already in correct format
+				return o;
+			} else {
+				// Convert error to standard format
+				o.error = {
+					code: o.error_type || 'request_failed',
+					message: o.error_message || o.error
+				};
+			}
 		}
 
 		return o;
 	}
 
-	function formatFriends(o) {
-		paging(o);
-		if (o && 'data' in o) {
-			o.data.forEach(formatFriend);
-		}
-
-		return o;
-	}
-
-	function formatFriend(o) {
-		if (o.id) {
-			o.thumbnail = o.profile_picture;
-			o.name = o.full_name || o.username;
-		}
-	}
-
-	// See: http://instagram.com/developer/endpoints/
+	// Basic Display API uses cursor-based pagination
 	function paging(res) {
-		if ('pagination' in res) {
-			res.paging = {
-				next: res.pagination.next_url
-			};
-			delete res.pagination;
+		if (res && res.paging) {
+			// API already provides paging object with next/previous URLs
+			if (res.paging.next) {
+				// Extract just the path and query from the full URL
+				var next = res.paging.next;
+				// Keep the full URL as-is since it's an absolute URL from Graph API
+				res.paging = {
+					next: next
+				};
+			}
 		}
 	}
 
