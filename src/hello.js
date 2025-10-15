@@ -1356,8 +1356,18 @@ hello.utils.extend(hello.utils, {
 				}
 			}
 
-			// Access_token?
-			if (('access_token' in p && p.access_token) && p.network) {
+			// OAuth2 Access_token?
+			// OAuth1 oauth_token?
+			if ((('access_token' in p && p.access_token) || ('oauth_token' in p && p.oauth_token)) && p.network) {
+
+				// Normalize OAuth1 tokens to OAuth2 format
+				if (p.oauth_token) {
+					p.access_token = p.oauth_token;
+					// Store oauth_token_secret for signing requests
+					if (p.oauth_token_secret) {
+						p.access_token += ':' + p.oauth_token_secret;
+					}
+				}
 
 				if (!p.expires_in || parseInt(p.expires_in, 10) === 0) {
 					// If p.expires_in is unset, set to 0
@@ -1366,6 +1376,11 @@ hello.utils.extend(hello.utils, {
 
 				p.expires_in = parseInt(p.expires_in, 10);
 				p.expires = ((new Date()).getTime() / 1e3) + (p.expires_in || (60 * 60 * 24 * 365));
+
+				// Store OAuth version for later use
+				if (p.oauth) {
+					p.oauth_version = p.oauth.version;
+				}
 
 				// Lets use the "state" to assign it to one of our networks
 				authCallback(p, window, parent);
