@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JavaScript Code Practice - Hello.js</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f5f5f5;
+        }
+        #root {
+            min-height: 100vh;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- React and Babel from CDN -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- CodePractice Component -->
+    <script type="text/babel">
+        const { useState } = React;
+
+        const CodePractice = () => {
+          const [code, setCode] = useState('// Write your JavaScript code here\nconsole.log("Hello, World!");\n\n// Try some examples:\n// console.log(2 + 2);\n// console.log("Current time:", new Date().toLocaleTimeString());');
+          const [output, setOutput] = useState('');
+          const [error, setError] = useState('');
+
+          const runCode = () => {
+            setOutput('');
+            setError('');
+            
+            // Create a custom console to capture output
+            const logs = [];
+            const customConsole = {
+              log: (...args) => {
+                logs.push(args.map(arg => 
+                  typeof arg === 'object' ? JSON.stringify(arg, null, 2) : String(arg)
+                ).join(' '));
+              },
+              error: (...args) => {
+                logs.push('ERROR: ' + args.map(arg => String(arg)).join(' '));
+              },
+              warn: (...args) => {
+                logs.push('WARNING: ' + args.map(arg => String(arg)).join(' '));
+              }
+            };
+
+            try {
+              // Create a function with custom console
+              const func = new Function('console', code);
+              func(customConsole);
+              setOutput(logs.join('\n') || 'Code executed successfully (no output)');
+            } catch (err) {
+              setError(err.toString());
+            }
+          };
+
+          const clearCode = () => {
+            setCode('// Write your JavaScript code here\n');
+            setOutput('');
+            setError('');
+          };
+
+          const loadExample = (example) => {
+            const examples = {
+              hello: '// Hello World Example\nconsole.log("Hello, World!");\nconsole.log("Welcome to JavaScript!");',
+              math: '// Math Operations\nconst a = 10;\nconst b = 5;\nconsole.log("Addition:", a + b);\nconsole.log("Subtraction:", a - b);\nconsole.log("Multiplication:", a * b);\nconsole.log("Division:", a / b);',
+              array: '// Array Operations\nconst fruits = ["apple", "banana", "orange"];\nconsole.log("Fruits:", fruits);\nconsole.log("First fruit:", fruits[0]);\nconsole.log("Number of fruits:", fruits.length);\nfruits.push("grape");\nconsole.log("After adding grape:", fruits);',
+              loop: '// Loop Example\nfor (let i = 1; i <= 5; i++) {\n  console.log("Count:", i);\n}\n\nconst numbers = [1, 2, 3, 4, 5];\nconst doubled = numbers.map(n => n * 2);\nconsole.log("Doubled:", doubled);',
+              object: '// Object Example\nconst person = {\n  name: "John Doe",\n  age: 30,\n  city: "New York"\n};\nconsole.log("Person:", person);\nconsole.log("Name:", person.name);\nconsole.log("Age:", person.age);'
+            };
+            setCode(examples[example] || '');
+            setOutput('');
+            setError('');
+          };
+
+          return (
+            <div style={styles.container}>
+              <div style={styles.header}>
+                <h1 style={styles.title}>🚀 JavaScript Code Practice</h1>
+                <p style={styles.subtitle}>Write and run JavaScript code in real-time</p>
+              </div>
+
+              <div style={styles.examplesBar}>
+                <span style={styles.examplesLabel}>Quick Examples:</span>
+                <button onClick={() => loadExample('hello')} style={styles.exampleButton}>Hello World</button>
+                <button onClick={() => loadExample('math')} style={styles.exampleButton}>Math</button>
+                <button onClick={() => loadExample('array')} style={styles.exampleButton}>Arrays</button>
+                <button onClick={() => loadExample('loop')} style={styles.exampleButton}>Loops</button>
+                <button onClick={() => loadExample('object')} style={styles.exampleButton}>Objects</button>
+              </div>
+
+              <div style={styles.editorSection}>
+                <div style={styles.editorHeader}>
+                  <span style={styles.editorLabel}>📝 Code Editor</span>
+                  <div style={styles.buttonGroup}>
+                    <button onClick={runCode} style={{...styles.button, ...styles.runButton}}>
+                      ▶ Run Code
+                    </button>
+                    <button onClick={clearCode} style={{...styles.button, ...styles.clearButton}}>
+                      🗑 Clear
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  style={styles.textarea}
+                  placeholder="Write your JavaScript code here..."
+                  spellCheck="false"
+                />
+              </div>
+
+              <div style={styles.outputSection}>
+                <div style={styles.outputHeader}>
+                  <span style={styles.outputLabel}>📊 Output</span>
+                </div>
+                <div style={styles.outputBox}>
+                  {error && (
+                    <div style={styles.errorOutput}>
+                      <strong>❌ Error:</strong><br />
+                      {error}
+                    </div>
+                  )}
+                  {!error && output && (
+                    <pre style={styles.successOutput}>✅ {output}</pre>
+                  )}
+                  {!error && !output && (
+                    <div style={styles.placeholderOutput}>
+                      👆 Click "Run Code" to see the output here...
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div style={styles.footer}>
+                <p style={styles.footerText}>
+                  💡 Tip: Use console.log() to display output. Try the examples above to get started!
+                </p>
+              </div>
+            </div>
+          );
+        };
+
+        const styles = {
+          container: {
+            maxWidth: '1200px',
+            margin: '0 auto',
+            padding: '20px',
+            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+            backgroundColor: '#f5f5f5',
+            minHeight: '100vh',
+          },
+          header: {
+            textAlign: 'center',
+            marginBottom: '20px',
+            padding: '30px 20px',
+            backgroundColor: '#fff',
+            borderRadius: '12px',
+            boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
+            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+            color: '#fff',
+          },
+          title: {
+            margin: '0 0 10px 0',
+            fontSize: '36px',
+            fontWeight: '700',
+          },
+          subtitle: {
+            margin: '0',
+            fontSize: '18px',
+            opacity: '0.9',
+          },
+          examplesBar: {
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '10px',
+            alignItems: 'center',
+            marginBottom: '20px',
+            padding: '15px',
+            backgroundColor: '#fff',
+            borderRadius: '8px',
+            boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+          },
+          examplesLabel: {
+            fontWeight: '600',
+            color: '#555',
+            marginRight: '10px',
+          },
+          exampleButton: {
+            padding: '8px 16px',
+            border: '2px solid #667eea',
+            borderRadius: '20px',
+            backgroundColor: '#fff',
+            color: '#667eea',
+            cursor: 'pointer',
+            fontSize: '14px',
+            fontWeight: '500',
+            transition: 'all 0.2s',
+          },
+          editorSection: {
+            marginBottom: '20px',
+            backgroundColor: '#fff',
+            borderRadius: '12px',
+            boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
+            overflow: 'hidden',
+          },
+          editorHeader: {
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: '15px 20px',
+            backgroundColor: '#2c3e50',
+            color: '#fff',
+          },
+          editorLabel: {
+            fontSize: '16px',
+            fontWeight: '600',
+          },
+          buttonGroup: {
+            display: 'flex',
+            gap: '10px',
+          },
+          button: {
+            padding: '10px 20px',
+            border: 'none',
+            borderRadius: '6px',
+            cursor: 'pointer',
+            fontSize: '14px',
+            fontWeight: '600',
+            transition: 'all 0.2s',
+            boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+          },
+          runButton: {
+            backgroundColor: '#27ae60',
+            color: '#fff',
+          },
+          clearButton: {
+            backgroundColor: '#e74c3c',
+            color: '#fff',
+          },
+          textarea: {
+            width: '100%',
+            minHeight: '350px',
+            padding: '20px',
+            border: 'none',
+            fontSize: '15px',
+            fontFamily: 'Monaco, Menlo, "Ubuntu Mono", Consolas, "Courier New", monospace',
+            lineHeight: '1.6',
+            resize: 'vertical',
+            outline: 'none',
+            backgroundColor: '#282c34',
+            color: '#abb2bf',
+            boxSizing: 'border-box',
+          },
+          outputSection: {
+            backgroundColor: '#fff',
+            borderRadius: '12px',
+            boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
+            overflow: 'hidden',
+            marginBottom: '20px',
+          },
+          outputHeader: {
+            padding: '15px 20px',
+            backgroundColor: '#34495e',
+            color: '#fff',
+          },
+          outputLabel: {
+            fontSize: '16px',
+            fontWeight: '600',
+          },
+          outputBox: {
+            minHeight: '180px',
+            padding: '20px',
+            backgroundColor: '#f8f9fa',
+          },
+          errorOutput: {
+            color: '#c0392b',
+            fontFamily: 'Monaco, Menlo, "Ubuntu Mono", Consolas, monospace',
+            fontSize: '14px',
+            lineHeight: '1.6',
+            padding: '15px',
+            backgroundColor: '#fee',
+            borderRadius: '8px',
+            border: '2px solid #fcc',
+          },
+          successOutput: {
+            color: '#27ae60',
+            fontFamily: 'Monaco, Menlo, "Ubuntu Mono", Consolas, monospace',
+            fontSize: '14px',
+            lineHeight: '1.6',
+            margin: '0',
+            padding: '15px',
+            backgroundColor: '#e8f8f5',
+            borderRadius: '8px',
+            border: '2px solid #a9dfbf',
+            whiteSpace: 'pre-wrap',
+            wordWrap: 'break-word',
+          },
+          placeholderOutput: {
+            color: '#999',
+            fontSize: '16px',
+            textAlign: 'center',
+            padding: '60px 20px',
+          },
+          footer: {
+            textAlign: 'center',
+            padding: '20px',
+            backgroundColor: '#fff',
+            borderRadius: '8px',
+            boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+          },
+          footerText: {
+            margin: '0',
+            color: '#666',
+            fontSize: '14px',
+          },
+        };
+
+        // Render the app
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<CodePractice />);
+    </script>
+</body>
+</html>
